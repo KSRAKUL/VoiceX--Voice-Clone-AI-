@@ -1,0 +1,57 @@
+# Voice X AI - Ignore Patterns
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+venv/
+.venv/
+env/
+
+# Environment
+.env
+
+# Storage (user audio data)
+backend/storage/targets/*
+!backend/storage/targets/.gitkeep
+backend/storage/sources/*
+!backend/storage/sources/.gitkeep
+backend/storage/outputs/*
+!backend/storage/outputs/.gitkeep
+
+# Trained models (large binary files)
+backend/models/*
+!backend/models/.gitkeep
+
+# Pretrained checkpoints (downloaded separately via scripts/download_models.py)
+checkpoints/hubert/*
+!checkpoints/hubert/.gitkeep
+checkpoints/rmvpe/*
+!checkpoints/rmvpe/.gitkeep
+checkpoints/pretrained_v2/*
+!checkpoints/pretrained_v2/.gitkeep
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
