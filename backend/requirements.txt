@@ -1,33 +1,18 @@
-# fastapi
-fastapi==0.115.6
-uvicorn[standard]>=0.32.0
-websockets>=13.0
+# Server
+fastapi>=0.115
+uvicorn[standard]>=0.32
 python-multipart>=0.0.12
 pydantic>=2.0
 pydantic-settings>=2.0
 
-# ML / Deep Learning
-torch>=2.0
-torchaudio>=2.0
+# Model
+torch>=2.1
+torchaudio>=2.1
 
-# Audio Processing
-librosa>=0.10
-soundfile>=0.12
+# Audio
 numpy>=1.24
-scipy>=1.11
+soundfile>=0.12
+imageio-ffmpeg>=0.5
 praat-parselmouth>=0.4
-
-# RVC Dependencies
-faiss-cpu>=1.7
-
-# Audio Quality
-noisereduce>=3.0
 pyloudnorm>=0.1
-
-# Model Downloads
-huggingface_hub>=0.20
-transformers>=4.30
-
-# Utilities
-aiofiles>=23.0
-python-dotenv>=1.0
+noisereduce>=3.0

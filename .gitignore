@@ -9,6 +9,7 @@ __pycache__/
 dist/
 build/
 *.egg
+.pytest_cache/
 venv/
 .venv/
 env/
@@ -16,34 +17,23 @@ env/
 # Environment
 .env
 
-# Storage (user audio data)
-backend/storage/targets/*
-!backend/storage/targets/.gitkeep
-backend/storage/sources/*
-!backend/storage/sources/.gitkeep
-backend/storage/outputs/*
-!backend/storage/outputs/.gitkeep
+# Saved voices, recordings and conversions
+backend/storage/
 
-# Trained models (large binary files)
-backend/models/*
-!backend/models/.gitkeep
-
-# Pretrained checkpoints (downloaded separately via scripts/download_models.py)
-checkpoints/hubert/*
-!checkpoints/hubert/.gitkeep
-checkpoints/rmvpe/*
-!checkpoints/rmvpe/.gitkeep
-checkpoints/pretrained_v2/*
-!checkpoints/pretrained_v2/.gitkeep
+# Downloaded model (scripts/download_models.py)
+checkpoints/
 
 # Node / Frontend
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 
+*.tsbuildinfo
+
 # IDE
 .vscode/
 .idea/
+.claude/
 *.swp
 *.swo
 

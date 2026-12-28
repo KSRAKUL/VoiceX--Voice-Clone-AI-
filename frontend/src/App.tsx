@@ -1,140 +1,191 @@
-import { useState, useEffect } from 'react';
-import { healthCheck, type HealthCheck } from './lib/api';
-import Navbar from './components/Navbar';
-import TargetVoiceInput from './components/TargetVoiceInput';
-import SourceVoiceInput from './components/SourceVoiceInput';
-import TrainingStatus from './components/TrainingStatus';
-import ConvertButton from './components/ConvertButton';
-import ResultPlayer from './components/ResultPlayer';
+import { ArrowRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import AddVoiceDialog from './components/AddVoiceDialog';
+import AudioInput from './components/AudioInput';
+import History from './components/History';
+import Result from './components/Result';
+import SettingsPanel from './components/SettingsPanel';
+import VoicePicker from './components/VoicePicker';
+import { useHealth } from './hooks/useHealth';
+import {
+  convertSpeech,
+  deleteConversion,
+  deleteVoice,
+  errorMessage,
+  listConversions,
+  listVoices,
+  type Conversion,
+  type ConversionSettings,
+  type Voice,
+} from './lib/api';
 
-function App() {
-  const [health, setHealth] = useState<HealthCheck | null>(null);
-  const [isOnline, setIsOnline] = useState(false);
+const DEFAULT_SETTINGS: ConversionSettings = { pitch: 0, strength: 1, denoise: false };
 
-  // Voice state
-  const [targetId, setTargetId] = useState<string | null>(null);
-  const [targetDuration, setTargetDuration] = useState(0);
-  const [sourceId, setSourceId] = useState<string | null>(null);
-  const [sourceDuration, setSourceDuration] = useState(0);
+export default function App() {
+  const health = useHealth();
+  const isOnline = Boolean(health);
 
-  // Training state
-  const [isTraining, setIsTraining] = useState(false);
-  const [isModelReady, setIsModelReady] = useState(false);
-
-  // Conversion state
+  const [voices, setVoices] = useState<Voice[]>([]);
+  const [conversions, setConversions] = useState<Conversion[]>([]);
+  const [speech, setSpeech] = useState<File | null>(null);
+  const [voiceId, setVoiceId] = useState<string | null>(null);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [result, setResult] = useState<Conversion | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
-  const [outputUrl, setOutputUrl] = useState<string | null>(null);
-  const [outputDuration, setOutputDuration] = useState(0);
+  const [error, setError] = useState('');
+  const resultSection = useRef<HTMLElement>(null);
 
-  // Check backend health
+  // Load again whenever the backend comes back.
   useEffect(() => {
-    const checkHealth = async () => {
-      try {
-        const h = await healthCheck();
-        setHealth(h);
-        setIsOnline(true);
-      } catch {
-        setIsOnline(false);
-      }
-    };
+    if (!isOnline) return;
+    Promise.all([listVoices(), listConversions()]).then(
+      ([loadedVoices, loadedConversions]) => {
+        setVoices(loadedVoices);
+        setConversions(loadedConversions);
+        setVoiceId((current) => current ?? loadedVoices[0]?.id ?? null);
+      },
+      (reason) => setError(errorMessage(reason)),
+    );
+  }, [isOnline]);
 
-    checkHealth();
-    const interval = setInterval(checkHealth, 15000);
-    return () => clearInterval(interval);
-  }, []);
+  useEffect(() => {
+    resultSection.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [result]);
 
-  const handleTargetUploaded = (id: string, duration: number) => {
-    setTargetId(id);
-    setTargetDuration(duration);
-    setIsModelReady(false);
-    setOutputUrl(null);
+  const voice = voices.find((item) => item.id === voiceId);
+
+  const convert = async () => {
+    if (!speech || !voice) return;
+    setIsConverting(true);
+    setError('');
+    try {
+      const conversion = await convertSpeech(speech, voice.id, settings);
+      setConversions((items) => [conversion, ...items]);
+      setResult(conversion);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setIsConverting(false);
+    }
   };
 
-  const handleSourceUploaded = (id: string, duration: number) => {
-    setSourceId(id);
-    setSourceDuration(duration);
-    setOutputUrl(null);
+  const onVoiceAdded = (added: Voice) => {
+    setVoices((items) => [added, ...items]);
+    setVoiceId(added.id);
+    setIsAdding(false);
   };
 
-  const handleTrainingComplete = () => {
-    setIsTraining(false);
-    setIsModelReady(true);
+  const removeVoice = async (id: string) => {
+    try {
+      await deleteVoice(id);
+      const remaining = voices.filter((item) => item.id !== id);
+      setVoices(remaining);
+      if (voiceId === id) setVoiceId(remaining[0]?.id ?? null);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
   };
 
-  const handleConversionComplete = (url: string, duration: number) => {
-    setOutputUrl(url);
-    setOutputDuration(duration);
-    setIsConverting(false);
+  const removeConversion = async (id: string) => {
+    try {
+      await deleteConversion(id);
+      setConversions((items) => items.filter((item) => item.id !== id));
+      if (result?.id === id) setResult(null);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
   };
 
-  const canTrain = targetId !== null && !isTraining && !isModelReady;
-  const canConvert = isModelReady && sourceId !== null && !isConverting;
+  let action = `Convert to ${voice?.name}`;
+  if (isConverting) action = 'Converting…';
+  else if (!speech) action = 'Add your speech to convert';
+  else if (!voice) action = 'Choose a voice to convert';
 
   return (
-    <div className="app">
-      <Navbar isOnline={isOnline} device={health?.device || 'unknown'} />
+    <>
+      <header className="top">
+        <h1>Voice X</h1>
+        <p>Say anything in another voice.</p>
+        {health && <span className="status">Ready on this computer</span>}
+      </header>
 
-      <main className="app-container">
-        {/* Hero */}
-        <section className="hero-section fade-in">
-          <h2>Transform Your Voice</h2>
-          <p>
-            Convert your voice into any target voice while preserving your exact words,
-            timing, and intonation — powered by AI.
-          </p>
-        </section>
+      {health === null && (
+        <p className="banner" role="alert">
+          The backend is not running. Start it with <code>.\start.ps1</code> in the project folder.
+        </p>
+      )}
+      {health?.model_ready === false && (
+        <p className="banner" role="alert">
+          The voice model is missing. Run <code>python scripts/download_models.py</code> once.
+        </p>
+      )}
 
-        {/* Pipeline Grid */}
-        <div className="pipeline-grid">
-          {/* Step 1: Target Voice */}
-          <TargetVoiceInput
-            onUploaded={handleTargetUploaded}
-            targetId={targetId}
-            duration={targetDuration}
-          />
+      <main>
+        <div className="workspace">
+          <div className="console">
+            <section>
+              <h2>Your speech</h2>
+              <AudioInput
+                file={speech}
+                onChange={setSpeech}
+                label="your speech"
+                hint="Or drop an audio file here. Up to 10 minutes."
+                disabled={isConverting}
+              />
+            </section>
 
-          {/* Step 2: Source Voice */}
-          <SourceVoiceInput
-            onUploaded={handleSourceUploaded}
-            sourceId={sourceId}
-            duration={sourceDuration}
-          />
+            <section>
+              <h2>Voice</h2>
+              <VoicePicker
+                voices={voices}
+                selectedId={voiceId}
+                onSelect={setVoiceId}
+                onAdd={() => setIsAdding(true)}
+                onDelete={removeVoice}
+              />
+            </section>
 
-          {/* Training Section */}
-          {targetId && (
-            <TrainingStatus
-              targetId={targetId}
-              canTrain={canTrain}
-              isModelReady={isModelReady}
-              onTrainingStarted={() => setIsTraining(true)}
-              onTrainingComplete={handleTrainingComplete}
-            />
+            <section className="adjust">
+              <h2>Adjust</h2>
+              <SettingsPanel settings={settings} onChange={setSettings} />
+            </section>
+
+            <button
+              type="button"
+              className={`button convert ${isConverting ? 'busy' : ''}`}
+              onClick={convert}
+              disabled={!speech || !voice || !isOnline || isConverting}
+            >
+              {action}
+              {isConverting ? <span className="progress" /> : <ArrowRight />}
+            </button>
+          </div>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
           )}
 
-          {/* Convert Button */}
-          <div className="convert-section">
-            <ConvertButton
-              targetId={targetId}
-              sourceId={sourceId}
-              canConvert={canConvert}
-              isConverting={isConverting}
-              onConvertStart={() => setIsConverting(true)}
-              onConvertComplete={handleConversionComplete}
-              onConvertError={() => setIsConverting(false)}
-            />
-          </div>
-
-          {/* Result Player */}
-          {outputUrl && (
-            <ResultPlayer
-              outputUrl={outputUrl}
-              duration={outputDuration}
-            />
+          {result && (
+            <section ref={resultSection}>
+              <Result key={result.id} conversion={result} />
+            </section>
           )}
         </div>
+
+        <aside>
+          <h2>History</h2>
+          <History
+            conversions={conversions}
+            selectedId={result?.id}
+            onSelect={setResult}
+            onDelete={removeConversion}
+          />
+        </aside>
       </main>
-    </div>
+
+      {isAdding && <AddVoiceDialog onAdded={onVoiceAdded} onClose={() => setIsAdding(false)} />}
+    </>
   );
 }
-
-export default App;

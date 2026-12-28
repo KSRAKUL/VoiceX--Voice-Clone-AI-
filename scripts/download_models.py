@@ -1,158 +1,53 @@
-"""
-Voice X AI — Pretrained Model Downloader
+"""Download the OpenVoice V2 voice model (131 MB, MIT license) into `checkpoints/`.
 
-Downloads all required pretrained checkpoints from Hugging Face:
-- HuBERT base (content encoder) — hubert_base.pt
-- RMVPE (pitch extractor) — rmvpe.pt
-- RVC v2 pretrained weights — f0G40k.pth, f0D40k.pth
-
-Usage:
-    python scripts/download_models.py           # Download all models
-    python scripts/download_models.py --verify  # Verify existing downloads
+Usage: python scripts/download_models.py
+Safe to run again: a complete download is kept.
 """
 
+import hashlib
 import sys
-import os
-import argparse
+import urllib.request
 from pathlib import Path
 
-# Add project root to path
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT / "backend"))
+URL = "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/main/converter/checkpoint.pth"
+SHA256 = "9652c27e92b6b2a91632590ac9962ef7ae2b712e5c5b7f4c34ec55ee2b37ab9e"
+TARGET = Path(__file__).resolve().parent.parent / "checkpoints" / "openvoice" / "converter_v2.pth"
 
 
-# Model registry: (repo_id, filename, local_relative_path)
-MODELS = [
-    {
-        "name": "HuBERT Base",
-        "repo_id": "lj1995/VoiceConversionWebUI",
-        "filename": "hubert_base.pt",
-        "local_path": "checkpoints/hubert/hubert_base.pt",
-        "size_mb": 360,
-        "description": "Content encoder — extracts 768-dim linguistic features",
-    },
-    {
-        "name": "RMVPE",
-        "repo_id": "lj1995/VoiceConversionWebUI",
-        "filename": "rmvpe.pt",
-        "local_path": "checkpoints/rmvpe/rmvpe.pt",
-        "size_mb": 180,
-        "description": "Pitch extractor — extracts F0 contour with minimal artifacts",
-    },
-    {
-        "name": "RVC v2 Generator (40k)",
-        "repo_id": "lj1995/VoiceConversionWebUI",
-        "filename": "pretrained_v2/f0G40k.pth",
-        "local_path": "checkpoints/pretrained_v2/f0G40k.pth",
-        "size_mb": 550,
-        "description": "Pretrained RVC v2 generator — base model for fine-tuning",
-    },
-    {
-        "name": "RVC v2 Discriminator (40k)",
-        "repo_id": "lj1995/VoiceConversionWebUI",
-        "filename": "pretrained_v2/f0D40k.pth",
-        "local_path": "checkpoints/pretrained_v2/f0D40k.pth",
-        "size_mb": 550,
-        "description": "Pretrained RVC v2 discriminator — adversarial training",
-    },
-]
-
-
-def download_model(model_info: dict, project_root: Path) -> bool:
-    """Download a single model from Hugging Face."""
-    from huggingface_hub import hf_hub_download
-
-    local_path = project_root / model_info["local_path"]
-
-    if local_path.exists():
-        print(f"  ✓ {model_info['name']} already exists ({local_path})")
-        return True
-
-    print(f"  ↓ Downloading {model_info['name']} (~{model_info['size_mb']}MB)...")
-    print(f"    From: {model_info['repo_id']}/{model_info['filename']}")
-
-    try:
-        local_path.parent.mkdir(parents=True, exist_ok=True)
-
-        downloaded_path = hf_hub_download(
-            repo_id=model_info["repo_id"],
-            filename=model_info["filename"],
-            local_dir=str(local_path.parent.parent),
-            local_dir_use_symlinks=False,
-        )
-
-        # Move to expected location if needed
-        downloaded = Path(downloaded_path)
-        if downloaded.resolve() != local_path.resolve():
-            import shutil
-            shutil.move(str(downloaded), str(local_path))
-
-        print(f"  ✓ {model_info['name']} downloaded successfully")
-        return True
-
-    except Exception as e:
-        print(f"  ✗ Failed to download {model_info['name']}: {e}")
+def is_valid(path: Path) -> bool:
+    if not path.exists():
         return False
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest() == SHA256
 
 
-def verify_models(project_root: Path) -> bool:
-    """Verify that all required models exist."""
-    all_ok = True
-    print("\n=== Verifying Pretrained Models ===\n")
-
-    for model in MODELS:
-        local_path = project_root / model["local_path"]
-        if local_path.exists():
-            size_mb = local_path.stat().st_size / (1024 * 1024)
-            print(f"  ✓ {model['name']}: {size_mb:.1f} MB — {model['description']}")
-        else:
-            print(f"  ✗ {model['name']}: MISSING — {local_path}")
-            all_ok = False
-
-    if all_ok:
-        print("\n✓ All models verified successfully!")
-    else:
-        print("\n✗ Some models are missing. Run: python scripts/download_models.py")
-
-    return all_ok
+def show_progress(blocks: int, block_size: int, total: int) -> None:
+    done = min(blocks * block_size, total)
+    print(f"\r  {done / 1e6:.0f} / {total / 1e6:.0f} MB", end="", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Download Voice X AI pretrained models")
-    parser.add_argument("--verify", action="store_true", help="Only verify existing downloads")
-    args = parser.parse_args()
+def main() -> int:
+    if is_valid(TARGET):
+        print(f"Voice model is ready: {TARGET}")
+        return 0
 
-    project_root = PROJECT_ROOT
-
-    if args.verify:
-        success = verify_models(project_root)
-        sys.exit(0 if success else 1)
-
-    print("=" * 60)
-    print("  Voice X AI — Pretrained Model Downloader")
-    print("=" * 60)
-    print(f"\n  Project root: {project_root}")
-    print(f"  Models will be saved to: {project_root / 'checkpoints'}\n")
-
-    total = len(MODELS)
-    success = 0
-
-    for i, model in enumerate(MODELS, 1):
-        print(f"\n[{i}/{total}] {model['name']}")
-        if download_model(model, project_root):
-            success += 1
-
-    print(f"\n{'=' * 60}")
-    print(f"  Downloaded: {success}/{total} models")
-
-    if success == total:
-        print("  ✓ All models ready! You can now start the Voice X backend.")
-    else:
-        print("  ✗ Some downloads failed. Please check your internet connection and retry.")
-    print(f"{'=' * 60}")
-
-    sys.exit(0 if success == total else 1)
+    print("Downloading the voice model...")
+    TARGET.parent.mkdir(parents=True, exist_ok=True)
+    partial = TARGET.with_suffix(".part")
+    try:
+        urllib.request.urlretrieve(URL, partial, show_progress)
+    except OSError as error:
+        print(f"\nDownload failed: {error}", file=sys.stderr)
+        return 1
+    print()
+    if not is_valid(partial):
+        partial.unlink()
+        print("The download was corrupted. Please try again.", file=sys.stderr)
+        return 1
+    partial.replace(TARGET)
+    print(f"Voice model is ready: {TARGET}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
