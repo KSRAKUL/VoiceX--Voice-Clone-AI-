@@ -57,7 +57,7 @@ export default function AddVoiceDialog({ onAdded, onClose }: AddVoiceDialogProps
             type="text"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="For example, Priya"
+            placeholder="For example, Alex"
             maxLength={60}
             required
           />
